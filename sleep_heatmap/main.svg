@@ -13,7 +13,7 @@
 
   <text class="heatmap-title" x="40" y="16" font-size="15" font-weight="bold">睡眠评分热力图</text>
 
-  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 225天优秀 · 91天良好 · 18天较差</text>
+  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 225天优秀 · 93天良好 · 18天较差</text>
 
   <text class="heatmap-label" x="40" y="60" font-size="12">Jan</text>
   <text class="heatmap-label" x="104" y="60" font-size="12">Feb</text>
@@ -369,8 +369,8 @@
   <rect class="cell-good" x="808" y="65" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-11-30" data-score="84" data-duration="469" data-nap=""><title>2026-11-30 | 84分 | 7h 49min</title></rect>
   <rect class="cell-good" x="808" y="81" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-01" data-score="84" data-duration="475" data-nap=""><title>2026-12-01 | 84分 | 7h 55min</title></rect>
   <rect class="cell-good" x="808" y="97" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-02" data-score="81" data-duration="449" data-nap=""><title>2026-12-02 | 81分 | 7h 29min</title></rect>
-  <rect class="cell-empty" x="808" y="113" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-03" data-score="" data-duration="" data-nap=""><title>2026-12-03 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="808" y="129" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-04" data-score="" data-duration="" data-nap=""><title>2026-12-04 | 无评分 | N/A</title></rect>
+  <rect class="cell-good" x="808" y="113" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-03" data-score="80" data-duration="440" data-nap=""><title>2026-12-03 | 80分 | 7h 20min</title></rect>
+  <rect class="cell-good" x="808" y="129" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-04" data-score="77" data-duration="441" data-nap=""><title>2026-12-04 | 77分 | 7h 21min</title></rect>
   <rect class="cell-empty" x="808" y="145" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-05" data-score="" data-duration="" data-nap=""><title>2026-12-05 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="808" y="161" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-06" data-score="" data-duration="" data-nap=""><title>2026-12-06 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="824" y="65" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-07" data-score="" data-duration="" data-nap=""><title>2026-12-07 | 无评分 | N/A</title></rect>
