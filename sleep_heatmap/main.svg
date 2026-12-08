@@ -13,7 +13,7 @@
 
   <text class="heatmap-title" x="40" y="16" font-size="15" font-weight="bold">睡眠评分热力图</text>
 
-  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 226天优秀 · 94天良好 · 19天较差</text>
+  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 226天优秀 · 95天良好 · 19天较差</text>
 
   <text class="heatmap-label" x="40" y="60" font-size="12">Jan</text>
   <text class="heatmap-label" x="104" y="60" font-size="12">Feb</text>
@@ -374,7 +374,7 @@
   <rect class="cell-good" x="808" y="145" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-05" data-score="82" data-duration="485" data-nap=""><title>2026-12-05 | 82分 | 8h 5min</title></rect>
   <rect class="cell-excellent" x="808" y="161" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2026-12-06" data-score="93" data-duration="584" data-nap=""><title>2026-12-06 | 93分 | 9h 44min</title></rect>
   <rect class="cell-poor" x="824" y="65" width="13" height="13" rx="2" ry="2" fill="#fa2f47" data-date="2026-12-07" data-score="51" data-duration="365" data-nap=""><title>2026-12-07 | 51分 | 6h 5min</title></rect>
-  <rect class="cell-empty" x="824" y="81" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-08" data-score="" data-duration="" data-nap=""><title>2026-12-08 | 无评分 | N/A</title></rect>
+  <rect class="cell-good" x="824" y="81" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-08" data-score="76" data-duration="401" data-nap=""><title>2026-12-08 | 76分 | 6h 41min</title></rect>
   <rect class="cell-empty" x="824" y="97" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-09" data-score="" data-duration="" data-nap=""><title>2026-12-09 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="824" y="113" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-10" data-score="" data-duration="" data-nap=""><title>2026-12-10 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="824" y="129" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-11" data-score="" data-duration="" data-nap=""><title>2026-12-11 | 无评分 | N/A</title></rect>
