@@ -28,6 +28,11 @@
 | 最小心率 | 睡眠期间最小心率 | Number |
 | 最大心率 | 睡眠期间最大心率 | Number |
 | 睡眠评分 | 睡眠质量评分（0-100） | Number |
+| 静息心率 | 每日静息心率（Test RHR） | Number |
+| 每日平均心率 | 全天平均心率 | Number |
+| HRV | 睡眠 HRV 均值（ms） | Number |
+| HRV等级 | 睡眠 HRV 评估结果 | Select |
+| 压力 | 每日平均压力值 | Number |
 
 ## 🚀 快速开始
 
@@ -213,7 +218,8 @@ python -m src.main
 
 客户端会优先连接 COROS 官方统一入口 `https://mcp.coros.com/mcp`，
 并在每次运行时通过 `tools/list` 以当前账号实际可见的工具名和参数为准。
-睡眠数据同时兼容新名 `querySleepOverview` 和旧名 `querySleepData`。
+睡眠数据同时兼容新名 `querySleepOverview` 和旧名 `querySleepData`；
+每日健康数据（静息心率、日均心率、睡眠心率、压力等）优先使用新版整合接口 `queryDailyHealthData`，并兼容旧版细分接口。
 如日志明确提示工具未暴露，请重新授权 COROS 并更新 GitHub Secrets 中的 Token；
 日志会列出服务端当时返回的可用工具，便于继续定位。
 

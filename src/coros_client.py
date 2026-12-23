@@ -74,6 +74,24 @@ class StressRecord(BaseModel):
     stress_avg: Optional[int] = None # 平均压力值
 
 
+class DailyHealthRecord(BaseModel):
+    """每日综合健康记录（来自 queryDailyHealthData）"""
+    date: str                                     # YYYY-MM-DD 格式
+    resting_hr: Optional[int] = None              # 静息心率 (Test RHR) bpm
+    daily_avg_hr: Optional[int] = None            # 每日平均心率 bpm
+    daily_min_hr: Optional[int] = None            # 每日最小心率 bpm
+    daily_max_hr: Optional[int] = None            # 每日最大心率 bpm
+    stress_avg: Optional[int] = None              # 每日平均压力
+    sleep_total_minutes: Optional[int] = None     # Sleep Summary 总时长（分钟）
+    sleep_deep_minutes: Optional[int] = None      # Sleep Summary 深睡（分钟）
+    sleep_light_minutes: Optional[int] = None     # Sleep Summary 浅睡（分钟）
+    sleep_rem_minutes: Optional[int] = None       # Sleep Summary REM（分钟）
+    sleep_awake_minutes: Optional[int] = None     # Sleep Summary 清醒（分钟）
+    sleep_avg_hr: Optional[int] = None            # 睡眠平均心率 bpm
+    sleep_min_hr: Optional[int] = None            # 睡眠最小心率 bpm
+    sleep_max_hr: Optional[int] = None            # 睡眠最大心率 bpm
+
+
 # COROS MCP 配置
 # 官方开发文档将统一入口作为首选，区域入口仅用于回退。
 COROS_MCP_URL = "https://mcp.coros.com/mcp"
@@ -135,6 +153,57 @@ def _parse_duration_str(duration_str: str) -> int:
         return int(match.group(1))
 
     return 0
+
+
+def _parse_optional_duration(value) -> Optional[int]:
+    """解析可选时长字段；显式 '0 min' 返回 0，空值/'No data'/纯百分比返回 None。"""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return round(value / 60) if value > 1440 else round(value)
+
+    text = str(value).strip()
+    if not text or "no data" in text.lower() or "%" in text and not re.search(
+        r"\d+\s*(?:h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?)\b", text, re.IGNORECASE
+    ):
+        return None
+
+    match = re.search(
+        r'(\d+)\s*h(?:ours?|rs?)?(?:\s*(\d+)\s*m(?:in(?:ute)?s?)?)?',
+        text,
+        re.IGNORECASE,
+    )
+    if match:
+        return int(match.group(1)) * 60 + int(match.group(2) or 0)
+
+    match = re.search(r'(\d+)\s*m(?:in(?:ute)?s?)?', text, re.IGNORECASE)
+    if match:
+        return int(match.group(1))
+
+    match = re.search(r'\b(\d{1,2}):(\d{2})\b', text)
+    if match:
+        return int(match.group(1)) * 60 + int(match.group(2))
+
+    match = re.search(r'^(\d+)$', text)
+    if match:
+        return int(match.group(1))
+
+    return None
+
+
+def _unwrap_mcp_text(raw_text):
+    """解包 MCP content[i].text 中可能存在的 JSON 字符串转义。"""
+    try:
+        text = json.loads(raw_text) if isinstance(raw_text, str) else raw_text
+    except (json.JSONDecodeError, TypeError):
+        text = raw_text
+
+    if isinstance(text, str) and text.startswith('"') and text.endswith('"'):
+        text = text[1:-1]
+
+    if isinstance(text, str):
+        text = text.replace("\\n", "\n").replace("\\t", "\t")
+    return text
 
 
 def _extract_labeled_value(block: str, *labels: str) -> Optional[str]:
@@ -266,6 +335,8 @@ class CorosClient:
 
         # 存储刷新后的 token（用于返回给调用者）
         self._refreshed_token_data: Optional[dict] = None
+        # 缓存单次会话内的 queryDailyHealthData 结果，避免兼容方法重复请求
+        self._daily_health_cache: dict[tuple, list[DailyHealthRecord]] = {}
 
     async def close(self):
         """关闭 HTTP 客户端"""
@@ -817,12 +888,18 @@ class CorosClient:
             score_match = re.search(r'\d+', score_value or "")
             quality_score = int(score_match.group()) if score_match else None
 
-            # 提取主要睡眠时长
+            # 提取主要睡眠时长（兼容新版 "Main Sleep (asleep)" 与旧版标签）
             sleep_value = _extract_labeled_value(
                 block,
+                "Main Sleep (asleep)",
                 "Main Sleep Duration",
                 "Main Sleep Total",
                 "Main Sleep",
+            )
+            period_value = _extract_labeled_value(
+                block,
+                "Main Sleep Period (incl. awake)",
+                "Main Sleep Period",
             )
             if sleep_value is None:
                 nested_duration = re.search(
@@ -830,25 +907,37 @@ class CorosClient:
                     block.replace("**", "").replace("__", ""),
                 )
                 sleep_value = nested_duration.group(1).strip() if nested_duration else None
+            if sleep_value is None and period_value is not None:
+                sleep_value = period_value
             if sleep_value is None:
                 sleep_value = _extract_labeled_value(
                     block, "Daily Sleep Duration", "Daily Sleep"
                 )
             parsed_duration = _parse_duration_str(sleep_value or "")
             total_minutes = parsed_duration or None
+            period_minutes = _parse_duration_str(period_value or "") or total_minutes
 
-            # 提取深度睡眠比例
+            # 提取深度睡眠比例及（可选的）显式时长
             deep_pct = _extract_percentage(
                 block, "Deep Sleep Ratio", "Deep Ratio", "Deep Sleep"
             )
+            deep_explicit = _parse_optional_duration(
+                _extract_labeled_value(block, "Deep Sleep", "Deep")
+            )
 
-            # 提取浅度睡眠比例
+            # 提取浅度睡眠比例及（可选的）显式时长
             light_pct = _extract_percentage(
                 block, "Light Sleep Ratio", "Light Ratio", "Light Sleep"
             )
+            light_explicit = _parse_optional_duration(
+                _extract_labeled_value(block, "Light Sleep", "Light")
+            )
 
-            # 提取 REM 比例
+            # 提取 REM 比例及（可选的）显式时长
             rem_pct = _extract_percentage(block, "REM Ratio", "REM Sleep Ratio", "REM")
+            rem_explicit = _parse_optional_duration(
+                _extract_labeled_value(block, "REM Sleep", "REM")
+            )
 
             # 提取清醒比例
             awake_pct = _extract_percentage(block, "Awake Ratio", "Awake")
@@ -857,39 +946,60 @@ class CorosClient:
             awake_value = _extract_labeled_value(
                 block, "Awake Time", "Awake Duration"
             )
-            parsed_awake = _parse_duration_str(awake_value or "")
-            awake_minutes = parsed_awake or None
+            awake_minutes = _parse_optional_duration(awake_value)
 
             # 提取清醒次数
             awake_count_value = _extract_labeled_value(
-                block, "Awake Count", "Awake Count (>5 min)", "Wake Count"
+                block, "Awake Count (>5 min)", "Awake Count", "Wake Count"
             )
             awake_count_match = re.search(r'\d+', awake_count_value or "")
             awake_count = int(awake_count_match.group()) if awake_count_match else None
 
-            # 提取小睡时间
+            # 提取小睡时间（兼容新版有午睡时的 "Naps Total (asleep)" 标签）
             nap_value = _extract_labeled_value(
                 block,
+                "Naps Total (asleep)",
+                "Nap Total (asleep)",
+                "Naps (asleep)",
                 "Naps Total",
                 "Nap Total",
                 "Total Naps",
                 "Nap Duration",
                 "Naps",
+                "Naps Period (incl. awake)",
             )
-            parsed_nap = _parse_duration_str(nap_value or "")
-            nap_minutes = parsed_nap or None
+            nap_minutes = _parse_optional_duration(nap_value)
 
-            # 计算各阶段的分钟数（基于总时长和百分比）
-            deep_minutes = None
-            light_minutes = None
-            rem_minutes = None
+            # 提取可能直接附带的睡眠心率
+            avg_hr = None
+            min_hr = None
+            max_hr = None
+            sleep_hr_line = _extract_labeled_value(block, "Sleep HR", "Sleep Heart Rate")
+            if sleep_hr_line:
+                m_avg = re.search(r'Avg[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', sleep_hr_line, re.IGNORECASE)
+                m_min = re.search(r'Min[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', sleep_hr_line, re.IGNORECASE)
+                m_max = re.search(r'Max[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', sleep_hr_line, re.IGNORECASE)
+                avg_hr = int(m_avg.group(1)) if m_avg else None
+                min_hr = int(m_min.group(1)) if m_min else None
+                max_hr = int(m_max.group(1)) if m_max else None
 
-            if total_minutes and deep_pct is not None:
-                deep_minutes = int(total_minutes * deep_pct / 100)
-            if total_minutes and light_pct is not None:
-                light_minutes = int(total_minutes * light_pct / 100)
-            if total_minutes and rem_pct is not None:
-                rem_minutes = int(total_minutes * rem_pct / 100)
+            # 计算各阶段的分钟数（优先采用显式分钟数，其次基于总时长和百分比推算）
+            basis_minutes = period_minutes or total_minutes
+            deep_minutes = (
+                deep_explicit
+                if deep_explicit is not None
+                else (int(basis_minutes * deep_pct / 100) if basis_minutes and deep_pct is not None else None)
+            )
+            light_minutes = (
+                light_explicit
+                if light_explicit is not None
+                else (int(basis_minutes * light_pct / 100) if basis_minutes and light_pct is not None else None)
+            )
+            rem_minutes = (
+                rem_explicit
+                if rem_explicit is not None
+                else (int(basis_minutes * rem_pct / 100) if basis_minutes and rem_pct is not None else None)
+            )
 
             if total_minutes is None and quality_score is None:
                 return None
@@ -904,6 +1014,9 @@ class CorosClient:
                     awake_minutes=awake_minutes,
                     nap_minutes=nap_minutes,
                 ),
+                avg_hr=avg_hr,
+                min_hr=min_hr,
+                max_hr=max_hr,
                 quality_score=quality_score,
                 deep_pct=deep_pct,
                 light_pct=light_pct,
@@ -934,38 +1047,317 @@ class CorosClient:
         """获取刷新后的 token 数据（用于保存到 GitHub Secrets）"""
         return self._refreshed_token_data
 
+    async def get_daily_health_data(
+        self,
+        days: int = 7,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> list[DailyHealthRecord]:
+        """
+        使用新版 queryDailyHealthData 一次性获取每日健康汇总数据
+        （包含静息心率 Test RHR、每日平均心率、平均压力、睡眠心率及精确睡眠阶段时长）
+        """
+        if start_date and end_date:
+            start_dt = datetime.strptime(start_date, "%Y%m%d")
+            end_dt = datetime.strptime(end_date, "%Y%m%d")
+            span_days = max(1, (end_dt - start_dt).days + 1)
+        else:
+            end_dt = datetime.now()
+            start_dt = end_dt - timedelta(days=days)
+            start_date = start_dt.strftime("%Y%m%d")
+            end_date = end_dt.strftime("%Y%m%d")
+            span_days = max(1, days + 1)
+
+        cache_key = (start_date, end_date, span_days)
+        if cache_key in self._daily_health_cache:
+            return self._daily_health_cache[cache_key]
+
+        result = await self._call_tool(
+            "queryDailyHealthData",
+            {
+                "startDate": start_date,
+                "endDate": end_date,
+                "days": span_days,
+                "metrics": "all",
+            },
+        )
+
+        records = self._parse_structured_daily_health(result.get("structuredContent"))
+        for content in result.get("content", []):
+            if content.get("type") == "text":
+                unwrapped = _unwrap_mcp_text(content.get("text", ""))
+                if isinstance(unwrapped, str):
+                    records.extend(self._parse_daily_health_text(unwrapped))
+                elif isinstance(unwrapped, (dict, list)):
+                    records.extend(self._parse_structured_daily_health(unwrapped))
+            elif content.get("type") in {"json", "resource"}:
+                records.extend(
+                    self._parse_structured_daily_health(
+                        content.get("json", content.get("data", content.get("resource")))
+                    )
+                )
+
+        deduped = list({record.date: record for record in records}.values())
+        self._daily_health_cache[cache_key] = deduped
+        return deduped
+
+    def _parse_structured_daily_health(self, payload) -> list[DailyHealthRecord]:
+        """解析可能的结构化 queryDailyHealthData 响应。"""
+        records: list[DailyHealthRecord] = []
+        if isinstance(payload, list):
+            for item in payload:
+                records.extend(self._parse_structured_daily_health(item))
+            return records
+        if not isinstance(payload, dict):
+            return records
+
+        date_value = _normalized_mapping_value(
+            payload, "date", "day", "happenDay", "recordDate"
+        )
+        if date_value is None:
+            for value in payload.values():
+                if isinstance(value, (dict, list)):
+                    records.extend(self._parse_structured_daily_health(value))
+            return records
+
+        date_match = re.search(r'(\d{4})[-/]?(\d{2})[-/]?(\d{2})', str(date_value))
+        if not date_match:
+            return records
+        date_str = "-".join(date_match.groups())
+
+        def _to_int(val) -> Optional[int]:
+            if val is None or isinstance(val, bool):
+                return None
+            if isinstance(val, (int, float)):
+                return round(val)
+            m = re.search(r'\d+', str(val))
+            return int(m.group()) if m else None
+
+        resting_hr = _to_int(_normalized_mapping_value(
+            payload, "testRhr", "restingHr", "restingHeartRate", "rhr"
+        ))
+        daily_avg_hr = _to_int(_normalized_mapping_value(
+            payload, "avgHeartRate", "dailyAvgHr", "avgHr", "heartRateAvg"
+        ))
+        daily_min_hr = _to_int(_normalized_mapping_value(
+            payload, "minHeartRate", "dailyMinHr", "heartRateMin"
+        ))
+        daily_max_hr = _to_int(_normalized_mapping_value(
+            payload, "maxHeartRate", "dailyMaxHr", "heartRateMax"
+        ))
+        stress_avg = _to_int(_normalized_mapping_value(
+            payload, "averageStress", "avgStress", "stressAvg", "stress"
+        ))
+
+        sleep_summary = _normalized_mapping_value(payload, "sleepSummary", "sleep")
+        sleep_dict = sleep_summary if isinstance(sleep_summary, dict) else payload
+        sleep_total = _parse_optional_duration(_normalized_mapping_value(
+            sleep_dict, "sleepTotal", "totalSleep", "sleepDuration"
+        ))
+        sleep_deep = _parse_optional_duration(_normalized_mapping_value(
+            sleep_dict, "deepSleep", "deepDuration", "deepMinutes"
+        ))
+        sleep_light = _parse_optional_duration(_normalized_mapping_value(
+            sleep_dict, "lightSleep", "lightDuration", "lightMinutes"
+        ))
+        sleep_rem = _parse_optional_duration(_normalized_mapping_value(
+            sleep_dict, "remSleep", "remDuration", "remMinutes"
+        ))
+        sleep_awake = _parse_optional_duration(_normalized_mapping_value(
+            sleep_dict, "awakeSleep", "awakeDuration", "awakeMinutes"
+        ))
+        sleep_avg_hr = _to_int(_normalized_mapping_value(
+            sleep_dict, "sleepAvgHr", "sleepHeartRateAvg"
+        ))
+        sleep_min_hr = _to_int(_normalized_mapping_value(
+            sleep_dict, "sleepMinHr", "sleepHeartRateMin"
+        ))
+        sleep_max_hr = _to_int(_normalized_mapping_value(
+            sleep_dict, "sleepMaxHr", "sleepHeartRateMax"
+        ))
+
+        records.append(DailyHealthRecord(
+            date=date_str,
+            resting_hr=resting_hr,
+            daily_avg_hr=daily_avg_hr,
+            daily_min_hr=daily_min_hr,
+            daily_max_hr=daily_max_hr,
+            stress_avg=stress_avg,
+            sleep_total_minutes=sleep_total,
+            sleep_deep_minutes=sleep_deep,
+            sleep_light_minutes=sleep_light,
+            sleep_rem_minutes=sleep_rem,
+            sleep_awake_minutes=sleep_awake,
+            sleep_avg_hr=sleep_avg_hr,
+            sleep_min_hr=sleep_min_hr,
+            sleep_max_hr=sleep_max_hr,
+        ))
+        return records
+
+    def _parse_daily_health_text(self, text: str) -> list[DailyHealthRecord]:
+        """
+        解析 queryDailyHealthData 返回的文本格式。
+
+        实测格式示例：
+        Daily Health Data — Last 3 days | Resting HR (current): 61 bpm | HRV Baseline: 42 ms
+        Note: sleep entries are dated by their wake-up day.
+
+        --- 20261223 ---
+        Steps: 3,777 | Calories: 245 kcal | Exercise: 0 min
+        Average Stress: 39
+        Heart Rate: Avg 70 bpm | Min 50 bpm | Max 101 bpm
+        Test RHR: 54 bpm
+        Sleep Summary:
+          Total: 6h 22min | Deep: 1h 35min | Light: 2h 52min | REM: 1h 46min | Awake: 9 min
+          Sleep HR: Avg 55 bpm | Min 50 bpm | Max 65 bpm
+        """
+        records: list[DailyHealthRecord] = []
+        if not isinstance(text, str) or not text.strip():
+            return records
+
+        header_pattern = re.compile(
+            r'(?im)^[ \t]*(?:'
+            r'---+[ \t]*(\d{4}[-/]?\d{2}[-/]?\d{2})[ \t]*---+'
+            r'|(?:#{1,6}[ \t]+)?(?:Date[ \t]*[:：][ \t]*)?(\d{4}[-/]\d{2}[-/]\d{2})'
+            r'(?:[ \t]*\([^\r\n)]*\))?[ \t]*[:：]?[ \t]*$'
+            r')'
+        )
+        markers = list(header_pattern.finditer(text))
+        if not markers:
+            return records
+
+        for idx, marker in enumerate(markers):
+            raw_date = marker.group(1) or marker.group(2)
+            date_digits = re.sub(r"[^0-9]", "", raw_date)
+            if len(date_digits) != 8:
+                continue
+            date_str = f"{date_digits[:4]}-{date_digits[4:6]}-{date_digits[6:8]}"
+
+            block = text[
+                marker.end():(markers[idx + 1].start() if idx + 1 < len(markers) else len(text))
+            ]
+            cleaned = block.replace("**", "").replace("__", "")
+
+            # 1. 静息心率（Test RHR / Resting HR）
+            rhr_match = re.search(
+                r'(?im)^[ \t]*(?:[-*•][ \t]+)?(?:Test RHR|Resting HR|Resting Heart Rate|RHR)'
+                r'[ \t]*[:：][ \t]*(\d+)[ \t]*bpm\b',
+                cleaned,
+            )
+            resting_hr = int(rhr_match.group(1)) if rhr_match else None
+
+            # 2. 每日心率（避免匹配 Sleep HR）
+            hr_line_match = re.search(
+                r'(?im)^[ \t]*(?:[-*•][ \t]+)?(?:Daily[ \t]+)?Heart Rate[ \t]*[:：][ \t]*([^\r\n]+)',
+                cleaned,
+            )
+            daily_avg_hr = None
+            daily_min_hr = None
+            daily_max_hr = None
+            if hr_line_match:
+                hr_line = hr_line_match.group(1)
+                m_avg = re.search(r'Avg[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', hr_line, re.IGNORECASE)
+                if not m_avg:
+                    m_avg = re.search(r'^(\d+)[ \t]*bpm', hr_line.strip(), re.IGNORECASE)
+                m_min = re.search(r'Min[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', hr_line, re.IGNORECASE)
+                m_max = re.search(r'Max[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', hr_line, re.IGNORECASE)
+                daily_avg_hr = int(m_avg.group(1)) if m_avg else None
+                daily_min_hr = int(m_min.group(1)) if m_min else None
+                daily_max_hr = int(m_max.group(1)) if m_max else None
+
+            # 3. 每日平均压力
+            stress_match = re.search(
+                r'(?im)^[ \t]*(?:[-*•][ \t]+)?(?:Average Stress|Avg Stress|Stress(?: Average| Level)?)'
+                r'[ \t]*[:：][ \t]*(\d+)\b',
+                cleaned,
+            )
+            stress_avg = int(stress_match.group(1)) if stress_match else None
+
+            # 4. Sleep Summary（精确阶段时长 + 睡眠心率）
+            sleep_total = None
+            sleep_deep = None
+            sleep_light = None
+            sleep_rem = None
+            sleep_awake = None
+            sleep_avg_hr = None
+            sleep_min_hr = None
+            sleep_max_hr = None
+
+            sleep_section_match = re.search(
+                r'(?is)Sleep Summary[ \t]*[:：][ \t]*(.+)$',
+                cleaned,
+            )
+            sleep_section = sleep_section_match.group(1) if sleep_section_match else ""
+            if sleep_section:
+                def _extract_sleep_segment(label_regex: str) -> Optional[int]:
+                    m = re.search(
+                        rf'(?i)(?:^|[|\n])[ \t]*(?:[-*•][ \t]+)?(?:{label_regex})[ \t]*[:：][ \t]*([^|\r\n]+)',
+                        sleep_section,
+                    )
+                    return _parse_optional_duration(m.group(1)) if m else None
+
+                sleep_total = _extract_sleep_segment(r"Total(?: Sleep)?")
+                sleep_deep = _extract_sleep_segment(r"Deep(?: Sleep)?")
+                sleep_light = _extract_sleep_segment(r"Light(?: Sleep)?")
+                sleep_rem = _extract_sleep_segment(r"REM(?: Sleep)?")
+                sleep_awake = _extract_sleep_segment(r"Awake(?: Time| Duration)?")
+
+                sleep_hr_match = re.search(
+                    r'(?im)^[ \t]*(?:[-*•][ \t]+)?Sleep (?:HR|Heart Rate)[ \t]*[:：][ \t]*([^\r\n]+)',
+                    sleep_section,
+                )
+                if sleep_hr_match:
+                    shr_line = sleep_hr_match.group(1)
+                    s_avg = re.search(r'Avg[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', shr_line, re.IGNORECASE)
+                    s_min = re.search(r'Min[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', shr_line, re.IGNORECASE)
+                    s_max = re.search(r'Max[ \t]*[:：]?[ \t]*(\d+)[ \t]*bpm', shr_line, re.IGNORECASE)
+                    sleep_avg_hr = int(s_avg.group(1)) if s_avg else None
+                    sleep_min_hr = int(s_min.group(1)) if s_min else None
+                    sleep_max_hr = int(s_max.group(1)) if s_max else None
+
+            records.append(DailyHealthRecord(
+                date=date_str,
+                resting_hr=resting_hr,
+                daily_avg_hr=daily_avg_hr,
+                daily_min_hr=daily_min_hr,
+                daily_max_hr=daily_max_hr,
+                stress_avg=stress_avg,
+                sleep_total_minutes=sleep_total,
+                sleep_deep_minutes=sleep_deep,
+                sleep_light_minutes=sleep_light,
+                sleep_rem_minutes=sleep_rem,
+                sleep_awake_minutes=sleep_awake,
+                sleep_avg_hr=sleep_avg_hr,
+                sleep_min_hr=sleep_min_hr,
+                sleep_max_hr=sleep_max_hr,
+            ))
+
+        return records
+
     async def get_resting_hr(self, days: int = 7) -> list[RestingHrRecord]:
         """
-        获取静息心率数据
-
-        Args:
-            days: 天数，默认 7 天
-
-        Returns:
-            静息心率记录列表
+        获取静息心率数据（优先使用新版 queryDailyHealthData，兼容旧版 queryRestingHeartRate）
         """
+        tools = await self._list_tools()
+        if "queryRestingHeartRate" not in tools and "queryDailyHealthData" in tools:
+            daily_records = await self.get_daily_health_data(days=days)
+            return [
+                RestingHrRecord(date=r.date, resting_hr=r.resting_hr)
+                for r in daily_records
+                if r.resting_hr is not None
+            ]
+
         result = await self._call_tool(
             "queryRestingHeartRate",
             {"days": days, "timezone": "Asia/Shanghai"},
         )
 
         records = []
-        content_list = result.get("content", [])
-        if not content_list:
-            return records
-
-        for content in content_list:
+        for content in result.get("content", []):
             if content.get("type") == "text":
-                text = content.get("text", "")
-                try:
-                    text = json.loads(text) if isinstance(text, str) else text
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-                if isinstance(text, str):
-                    text = text.replace('\\n', '\n')
-
-                # 解析格式: "2026-06-27: 53 bpm"
+                text = _unwrap_mcp_text(content.get("text", ""))
+                if not isinstance(text, str):
+                    continue
                 for line in text.split('\n'):
                     match = re.match(r'(\d{4}-\d{2}-\d{2}):\s+(\d+)\s+bpm', line)
                     if match:
@@ -978,36 +1370,28 @@ class CorosClient:
 
     async def get_avg_hr(self, days: int = 7) -> list[AvgHrRecord]:
         """
-        获取平均心率数据
-
-        Args:
-            days: 天数，默认 7 天
-
-        Returns:
-            平均心率记录列表
+        获取每日平均心率数据（优先使用新版 queryDailyHealthData，兼容旧版 queryAvgHeartRate）
         """
+        tools = await self._list_tools()
+        if "queryAvgHeartRate" not in tools and "queryDailyHealthData" in tools:
+            daily_records = await self.get_daily_health_data(days=days)
+            return [
+                AvgHrRecord(date=r.date, avg_hr=r.daily_avg_hr)
+                for r in daily_records
+                if r.daily_avg_hr is not None
+            ]
+
         result = await self._call_tool(
             "queryAvgHeartRate",
             {"days": days, "timezone": "Asia/Shanghai"},
         )
 
         records = []
-        content_list = result.get("content", [])
-        if not content_list:
-            return records
-
-        for content in content_list:
+        for content in result.get("content", []):
             if content.get("type") == "text":
-                text = content.get("text", "")
-                try:
-                    text = json.loads(text) if isinstance(text, str) else text
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-                if isinstance(text, str):
-                    text = text.replace('\\n', '\n')
-
-                # 解析格式: "2026-06-27: 53 bpm (Min: 44, Max: 72)"
+                text = _unwrap_mcp_text(content.get("text", ""))
+                if not isinstance(text, str):
+                    continue
                 for line in text.split('\n'):
                     match = re.match(r'(\d{4}-\d{2}-\d{2}):\s+(\d+)\s+bpm', line)
                     if match:
@@ -1018,117 +1402,124 @@ class CorosClient:
 
         return records
 
-    async def get_hrv(self, days: int = 7) -> list[HrvRecord]:
+    async def get_hrv(
+        self,
+        days: int = 7,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> list[HrvRecord]:
         """
-        获取 HRV 数据
-
-        Args:
-            days: 天数，默认 7 天
-
-        Returns:
-            HRV 记录列表
+        获取睡眠 HRV 数据（遵守新版 querySleepHrv 单次最多 7 天窗口限制，超出自动分段）
         """
-        result = await self._call_tool(
-            "querySleepHrv",
-            {"days": days, "timezone": "Asia/Shanghai"},
-        )
+        _, definition = await self._resolve_tool("querySleepHrv")
+        props = (definition.get("inputSchema") or {}).get("properties") or {}
 
-        records = []
-        content_list = result.get("content", [])
-        if not content_list:
-            return records
+        if start_date and end_date:
+            start_dt = datetime.strptime(start_date, "%Y%m%d")
+            end_dt = datetime.strptime(end_date, "%Y%m%d")
+        else:
+            end_dt = datetime.now()
+            start_dt = end_dt - timedelta(days=days)
 
-        for content in content_list:
-            if content.get("type") == "text":
-                text = content.get("text", "")
-                try:
-                    text = json.loads(text) if isinstance(text, str) else text
-                except (json.JSONDecodeError, TypeError):
-                    pass
+        call_arg_list: list[dict] = []
+        if "startDate" in props and "endDate" in props:
+            cursor_dt = start_dt
+            while cursor_dt <= end_dt:
+                chunk_end_dt = min(end_dt, cursor_dt + timedelta(days=6))
+                chunk_days = (chunk_end_dt - cursor_dt).days + 1
+                call_arg_list.append({
+                    "startDate": cursor_dt.strftime("%Y%m%d"),
+                    "endDate": chunk_end_dt.strftime("%Y%m%d"),
+                    "days": min(7, chunk_days),
+                    "timezone": "Asia/Shanghai",
+                })
+                cursor_dt = chunk_end_dt + timedelta(days=1)
+        else:
+            call_arg_list.append({
+                "days": min(max(1, days), 7),
+                "timezone": "Asia/Shanghai",
+            })
 
-                if isinstance(text, str):
-                    text = text.replace('\\n', '\n')
+        records: list[HrvRecord] = []
+        for call_args in call_arg_list:
+            result = await self._call_tool("querySleepHrv", call_args)
+            for content in result.get("content", []):
+                if content.get("type") != "text":
+                    continue
+                text = _unwrap_mcp_text(content.get("text", ""))
+                if not isinstance(text, str):
+                    continue
+                records.extend(self._parse_hrv_text(text))
 
-                # 解析 querySleepHrv 返回的格式
-                # 格式示例：
-                # 2026-06-27:
-                #   HRV Avg: 68 ms — Normal
-                #   Normal Range: 42 - 70 ms
-                #   Baseline: 56 ms
-                current_date = None
-                hrv_avg = None
-                hrv_result = None
+        return list({record.date: record for record in records}.values())
 
-                for line in text.split('\n'):
-                    # 匹配日期行
-                    date_match = re.match(r'\s*(\d{4}-\d{2}-\d{2}):', line)
-                    if date_match:
-                        # 保存之前的记录
-                        if current_date and hrv_avg is not None:
-                            records.append(HrvRecord(
-                                date=current_date,
-                                hrv_avg=hrv_avg,
-                                hrv_result=hrv_result
-                            ))
-                        current_date = date_match.group(1)
-                        hrv_avg = None
-                        hrv_result = None
-                        continue
+    @staticmethod
+    def _parse_hrv_text(text: str) -> list[HrvRecord]:
+        """解析 querySleepHrv 的官方评估段落，跳过末尾原始时间序列。"""
+        records: list[HrvRecord] = []
+        current_date = None
+        hrv_avg = None
+        hrv_result = None
 
-                    # 匹配 HRV Avg 行（带评估结果）
-                    hrv_match = re.search(r'HRV Avg:\s+(\d+)\s+ms\s*[—-]\s*(.+)', line)
-                    if hrv_match:
-                        hrv_avg = int(hrv_match.group(1))
-                        hrv_result = hrv_match.group(2).strip()
-                        continue
+        for line in text.split('\n'):
+            if re.match(r'(?i)^\s*Sleep HRV Time Series\b', line):
+                break
 
-                    # 仅匹配 HRV Avg（无评估结果）
-                    hrv_avg_only = re.search(r'HRV Avg:\s+(\d+)\s+ms', line)
-                    if hrv_avg_only and hrv_avg is None:
-                        hrv_avg = int(hrv_avg_only.group(1))
-
-                # 处理最后一个记录
+            date_match = re.match(r'\s*(\d{4}-\d{2}-\d{2}):', line)
+            if date_match:
                 if current_date and hrv_avg is not None:
                     records.append(HrvRecord(
                         date=current_date,
                         hrv_avg=hrv_avg,
-                        hrv_result=hrv_result
+                        hrv_result=hrv_result,
                     ))
+                current_date = date_match.group(1)
+                hrv_avg = None
+                hrv_result = None
+                continue
 
+            hrv_match = re.search(r'HRV Avg:\s+(\d+)\s+ms\s*[—-]\s*(.+)', line)
+            if hrv_match:
+                hrv_avg = int(hrv_match.group(1))
+                hrv_result = hrv_match.group(2).strip()
+                continue
+
+            hrv_avg_only = re.search(r'HRV Avg:\s+(\d+)\s+ms', line)
+            if hrv_avg_only and hrv_avg is None:
+                hrv_avg = int(hrv_avg_only.group(1))
+
+        if current_date and hrv_avg is not None:
+            records.append(HrvRecord(
+                date=current_date,
+                hrv_avg=hrv_avg,
+                hrv_result=hrv_result,
+            ))
         return records
 
     async def get_stress(self, days: int = 7) -> list[StressRecord]:
         """
-        获取压力数据
-
-        Args:
-            days: 天数，默认 7 天
-
-        Returns:
-            压力记录列表
+        获取压力数据（优先使用新版 queryDailyHealthData，兼容旧版 queryStressLevel）
         """
+        tools = await self._list_tools()
+        if "queryStressLevel" not in tools and "queryDailyHealthData" in tools:
+            daily_records = await self.get_daily_health_data(days=days)
+            return [
+                StressRecord(date=r.date, stress_avg=r.stress_avg)
+                for r in daily_records
+                if r.stress_avg is not None
+            ]
+
         result = await self._call_tool(
             "queryStressLevel",
             {"days": days, "timezone": "Asia/Shanghai"},
         )
 
         records = []
-        content_list = result.get("content", [])
-        if not content_list:
-            return records
-
-        for content in content_list:
+        for content in result.get("content", []):
             if content.get("type") == "text":
-                text = content.get("text", "")
-                try:
-                    text = json.loads(text) if isinstance(text, str) else text
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-                if isinstance(text, str):
-                    text = text.replace('\\n', '\n')
-
-                # 解析格式: "2026-06-27:\nAverage Stress: 13 (Relaxed)"
+                text = _unwrap_mcp_text(content.get("text", ""))
+                if not isinstance(text, str):
+                    continue
                 current_date = None
                 stress_avg = None
 
@@ -1147,7 +1538,6 @@ class CorosClient:
                     if stress_match:
                         stress_avg = int(stress_match.group(1))
 
-                # 处理最后一个记录
                 if current_date and stress_avg is not None:
                     records.append(StressRecord(
                         date=current_date,

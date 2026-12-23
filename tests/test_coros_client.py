@@ -238,6 +238,194 @@ class CorosClientMcpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(records[0].deep_pct, 20)
         self.assertEqual(records[0].phases.deep_minutes, 90)
 
+    def test_parses_new_sleep_overview_asleep_and_naps_labels(self):
+        records = self.client._parse_sleep_text(
+            "Sleep Overview\n"
+            "========================\n"
+            "Note: each record below is dated by its wake-up day.\n\n"
+            "2026-12-22\n"
+            "Sleep Score: 71\n"
+            "Daily Sleep: 6h 53min (incl. naps)\n"
+            "Main Sleep (asleep): 6h 16min\n"
+            "Main Sleep Period (incl. awake): 6h 22min\n"
+            "Sleep metrics scope: daily\n"
+            "Deep Sleep Ratio: 20%\n"
+            "Light Sleep Ratio: 68%\n"
+            "REM Ratio: 10%\n"
+            "Awake Ratio: 2%\n"
+            "Awake Time: 6 min\n"
+            "Awake Count (>5 min): 0\n"
+            "Main Sleep Window: 2026-12-22 01:08 - 2026-12-22 07:30\n"
+            "Naps Total (asleep): 37 min\n"
+            "Naps Period (incl. awake): 39 min\n"
+            "Nap Window: 2026-12-22 14:24 - 2026-12-22 15:03\n"
+        )
+
+        self.assertEqual(len(records), 1)
+        rec = records[0]
+        self.assertEqual(rec.date, "2026-12-22")
+        self.assertEqual(rec.quality_score, 71)
+        self.assertEqual(rec.total_duration_minutes, 376)
+        self.assertEqual(rec.phases.awake_minutes, 6)
+        self.assertEqual(rec.phases.nap_minutes, 37)
+        self.assertEqual(rec.awake_count, 0)
+
+    def test_parses_daily_health_data_text(self):
+        records = self.client._parse_daily_health_text(
+            "Daily Health Data — Last 2 days | Resting HR (current): 61 bpm | HRV Baseline: 42 ms\n"
+            "Note: sleep entries are dated by their wake-up day.\n\n"
+            "--- 20261223 ---\n"
+            "Steps: 3,777 | Calories: 245 kcal | Exercise: 0 min\n"
+            "Average Stress: 39\n"
+            "Relaxed: No data\n"
+            "Heart Rate: Avg 70 bpm | Min 50 bpm | Max 101 bpm\n"
+            "Test RHR: 54 bpm\n"
+            "Sleep Summary:\n"
+            "  Total: 6h 22min | Deep: 1h 35min | Light: 2h 52min | REM: 1h 46min | Awake: 9 min\n"
+            "  Sleep HR: Avg 55 bpm | Min 50 bpm | Max 65 bpm\n\n"
+            "--- 20261221 ---\n"
+            "Steps: 8,397 | Calories: 609 kcal | Exercise: 32 min\n"
+            "Average Stress: 29\n"
+            "Heart Rate: Avg 71 bpm | Min 49 bpm | Max 170 bpm\n"
+            "Test RHR: 56 bpm\n"
+            "Sleep Summary:\n"
+            "  Total: 6h 25min | Deep: 1h 11min | Light: 4h 54min | REM: 20 min | Awake: 0 min\n"
+            "  Sleep HR: Avg 55 bpm | Min 49 bpm | Max 69 bpm\n"
+        )
+
+        self.assertEqual(len(records), 2)
+        first = records[0]
+        self.assertEqual(first.date, "2026-12-23")
+        self.assertEqual(first.resting_hr, 54)
+        self.assertEqual(first.daily_avg_hr, 70)
+        self.assertEqual(first.stress_avg, 39)
+        self.assertEqual(first.sleep_total_minutes, 382)
+        self.assertEqual(first.sleep_deep_minutes, 95)
+        self.assertEqual(first.sleep_light_minutes, 172)
+        self.assertEqual(first.sleep_rem_minutes, 106)
+        self.assertEqual(first.sleep_awake_minutes, 9)
+        self.assertEqual(first.sleep_avg_hr, 55)
+        self.assertEqual(first.sleep_min_hr, 50)
+        self.assertEqual(first.sleep_max_hr, 65)
+
+        second = records[1]
+        self.assertEqual(second.date, "2026-12-21")
+        self.assertEqual(second.sleep_awake_minutes, 0)
+
+    async def test_legacy_health_getters_fallback_to_daily_health_data_with_cache(self):
+        tool_calls = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            method = body["method"]
+            if method == "initialize":
+                result = {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "coros", "version": "test"},
+                }
+            elif method == "tools/list":
+                result = {
+                    "tools": [
+                        {
+                            "name": "queryDailyHealthData",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "startDate": {"type": "string"},
+                                    "endDate": {"type": "string"},
+                                    "days": {"type": "integer"},
+                                    "metrics": {"type": "string"},
+                                },
+                            },
+                        },
+                        {
+                            "name": "querySleepHrv",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "startDate": {"type": "string"},
+                                    "endDate": {"type": "string"},
+                                    "days": {"type": "integer"},
+                                },
+                            },
+                        },
+                    ]
+                }
+            elif method == "tools/call":
+                tool_calls.append(body["params"])
+                if body["params"]["name"] == "queryDailyHealthData":
+                    result = {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "--- 20261223 ---\n"
+                                    "Average Stress: 39\n"
+                                    "Heart Rate: Avg 70 bpm | Min 50 bpm | Max 101 bpm\n"
+                                    "Test RHR: 54 bpm\n"
+                                ),
+                            }
+                        ]
+                    }
+                elif body["params"]["name"] == "querySleepHrv":
+                    result = {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "HRV Assessment — Last 3 days\n"
+                                    "2026-12-23:\n"
+                                    "  HRV Avg: 50 ms — Normal\n"
+                                    "Sleep HRV Time Series — Last 3 days\n"
+                                    "2026-12-23:\n"
+                                    "  timestamp=1797784790, hrv=28 ms\n"
+                                ),
+                            }
+                        ]
+                    }
+                else:
+                    return httpx.Response(400, json={"error": "unexpected tool"})
+            else:
+                return httpx.Response(400, json={"error": "unexpected method"})
+
+            return httpx.Response(
+                200,
+                json={"jsonrpc": "2.0", "id": body["id"], "result": result},
+            )
+
+        client = CorosClient(
+            access_token="test-access-token",
+            refresh_token="test-refresh-token",
+            expires_at=int(time.time()) + 3600,
+            mcp_url="https://mcpcn.coros.com/mcp",
+        )
+        await client.client.aclose()
+        client.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        try:
+            rhr = await client.get_resting_hr(days=3)
+            avg_hr = await client.get_avg_hr(days=3)
+            stress = await client.get_stress(days=3)
+            hrv = await client.get_hrv(start_date="20261216", end_date="20261223")
+        finally:
+            await client.close()
+
+        self.assertEqual(len(rhr), 1)
+        self.assertEqual(rhr[0].resting_hr, 54)
+        self.assertEqual(avg_hr[0].avg_hr, 70)
+        self.assertEqual(stress[0].stress_avg, 39)
+        self.assertEqual(len(hrv), 1)
+        self.assertEqual(hrv[0].hrv_avg, 50)
+        self.assertEqual(hrv[0].hrv_result, "Normal")
+
+        daily_calls = [c for c in tool_calls if c["name"] == "queryDailyHealthData"]
+        hrv_calls = [c for c in tool_calls if c["name"] == "querySleepHrv"]
+        self.assertEqual(len(daily_calls), 1)
+        # 8 calendar days (20261216..20261223) split into 7 + 1 day chunks
+        self.assertEqual(len(hrv_calls), 2)
+        self.assertLessEqual(hrv_calls[0]["arguments"]["days"], 7)
+        self.assertLessEqual(hrv_calls[1]["arguments"]["days"], 7)
+
 
 if __name__ == "__main__":
     unittest.main()
