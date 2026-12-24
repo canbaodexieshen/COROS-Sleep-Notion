@@ -13,7 +13,7 @@
 
   <text class="heatmap-title" x="40" y="16" font-size="15" font-weight="bold">睡眠评分热力图</text>
 
-  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 229天优秀 · 99天良好 · 20天较差</text>
+  <text class="heatmap-label" x="40" y="36" font-size="12">2026: 232天优秀 · 104天良好 · 20天较差</text>
 
   <text class="heatmap-label" x="40" y="60" font-size="12">Jan</text>
   <text class="heatmap-label" x="104" y="60" font-size="12">Feb</text>
@@ -381,16 +381,16 @@
   <rect class="cell-excellent" x="824" y="145" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2026-12-12" data-score="89" data-duration="521" data-nap=""><title>2026-12-12 | 89分 | 8h 41min</title></rect>
   <rect class="cell-good" x="824" y="161" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-13" data-score="72" data-duration="353" data-nap=""><title>2026-12-13 | 72分 | 5h 53min</title></rect>
   <rect class="cell-poor" x="840" y="65" width="13" height="13" rx="2" ry="2" fill="#fa2f47" data-date="2026-12-14" data-score="40" data-duration="181" data-nap=""><title>2026-12-14 | 40分 | 3h 1min</title></rect>
-  <rect class="cell-good" x="840" y="81" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-15" data-score="72" data-duration="411" data-nap=""><title>2026-12-15 | 72分 | 6h 51min</title></rect>
+  <rect class="cell-good" x="840" y="81" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-15" data-score="73" data-duration="411" data-nap=""><title>2026-12-15 | 73分 | 6h 51min</title></rect>
   <rect class="cell-good" x="840" y="97" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-16" data-score="81" data-duration="446" data-nap=""><title>2026-12-16 | 81分 | 7h 26min</title></rect>
-  <rect class="cell-empty" x="840" y="113" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-17" data-score="" data-duration="" data-nap=""><title>2026-12-17 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="840" y="129" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-18" data-score="" data-duration="" data-nap=""><title>2026-12-18 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="840" y="145" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-19" data-score="" data-duration="" data-nap=""><title>2026-12-19 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="840" y="161" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-20" data-score="" data-duration="" data-nap=""><title>2026-12-20 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="856" y="65" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-21" data-score="" data-duration="" data-nap=""><title>2026-12-21 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="856" y="81" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-22" data-score="" data-duration="" data-nap=""><title>2026-12-22 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="856" y="97" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-23" data-score="" data-duration="" data-nap=""><title>2026-12-23 | 无评分 | N/A</title></rect>
-  <rect class="cell-empty" x="856" y="113" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-24" data-score="" data-duration="" data-nap=""><title>2026-12-24 | 无评分 | N/A</title></rect>
+  <rect class="cell-excellent" x="840" y="113" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2026-12-17" data-score="86" data-duration="602" data-nap=""><title>2026-12-17 | 86分 | 10h 2min</title></rect>
+  <rect class="cell-excellent" x="840" y="129" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2026-12-18" data-score="90" data-duration="561" data-nap=""><title>2026-12-18 | 90分 | 9h 21min</title></rect>
+  <rect class="cell-good has-nap" x="840" y="145" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-19" data-score="73" data-duration="378" data-nap="22"><title>2026-12-19 | 73分 | 6h 18min + 午睡22min</title></rect>
+  <rect class="cell-excellent" x="840" y="161" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2026-12-20" data-score="89" data-duration="506" data-nap=""><title>2026-12-20 | 89分 | 8h 26min</title></rect>
+  <rect class="cell-good" x="856" y="65" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-21" data-score="70" data-duration="385" data-nap=""><title>2026-12-21 | 70分 | 6h 25min</title></rect>
+  <rect class="cell-good has-nap" x="856" y="81" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-22" data-score="71" data-duration="376" data-nap="37"><title>2026-12-22 | 71分 | 6h 16min + 午睡37min</title></rect>
+  <rect class="cell-good" x="856" y="97" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-23" data-score="69" data-duration="373" data-nap=""><title>2026-12-23 | 69分 | 6h 13min</title></rect>
+  <rect class="cell-good" x="856" y="113" width="13" height="13" rx="2" ry="2" fill="#ffdd00" data-date="2026-12-24" data-score="72" data-duration="376" data-nap=""><title>2026-12-24 | 72分 | 6h 16min</title></rect>
   <rect class="cell-empty" x="856" y="129" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-25" data-score="" data-duration="" data-nap=""><title>2026-12-25 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="856" y="145" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-26" data-score="" data-duration="" data-nap=""><title>2026-12-26 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="856" y="161" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2026-12-27" data-score="" data-duration="" data-nap=""><title>2026-12-27 | 无评分 | N/A</title></rect>
