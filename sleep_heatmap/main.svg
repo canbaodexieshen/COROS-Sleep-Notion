@@ -13,7 +13,7 @@
 
   <text class="heatmap-title" x="40" y="16" font-size="15" font-weight="bold">睡眠评分热力图</text>
 
-  <text class="heatmap-label" x="40" y="36" font-size="12">2027: 0天优秀 · 0天良好 · 1天较差</text>
+  <text class="heatmap-label" x="40" y="36" font-size="12">2027: 1天优秀 · 0天良好 · 1天较差</text>
 
   <text class="heatmap-label" x="40" y="60" font-size="12">Jan</text>
   <text class="heatmap-label" x="120" y="60" font-size="12">Feb</text>
@@ -34,7 +34,7 @@
 
   <!-- Heatmap cells -->
   <rect class="cell-poor" x="40" y="129" width="13" height="13" rx="2" ry="2" fill="#fa2f47" data-date="2027-01-01" data-score="" data-duration="" data-nap=""><title>2027-01-01 | 0分 | N/A</title></rect>
-  <rect class="cell-empty" x="40" y="145" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2027-01-02" data-score="" data-duration="" data-nap=""><title>2027-01-02 | 无评分 | N/A</title></rect>
+  <rect class="cell-excellent" x="40" y="145" width="13" height="13" rx="2" ry="2" fill="#1ed760" data-date="2027-01-02" data-score="87" data-duration="465" data-nap=""><title>2027-01-02 | 87分 | 7h 45min</title></rect>
   <rect class="cell-empty" x="40" y="161" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2027-01-03" data-score="" data-duration="" data-nap=""><title>2027-01-03 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="56" y="65" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2027-01-04" data-score="" data-duration="" data-nap=""><title>2027-01-04 | 无评分 | N/A</title></rect>
   <rect class="cell-empty" x="56" y="81" width="13" height="13" rx="2" ry="2" fill="#E8EAED" data-date="2027-01-05" data-score="" data-duration="" data-nap=""><title>2027-01-05 | 无评分 | N/A</title></rect>
